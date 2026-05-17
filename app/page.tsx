@@ -39,8 +39,15 @@ export default function Home() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="text-muted-foreground">Loading...</div>
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <div className="flex flex-col items-center gap-4 rounded-3xl border border-border bg-card/80 px-8 py-10 shadow-xl shadow-black/5">
+          <img src="/icon.svg" alt="PayParts logo" className="h-20 w-20" />
+          <div className="text-center">
+            <h1 className="text-2xl font-bold">PayParts</h1>
+            <p className="text-sm text-muted-foreground">Vehicle Spare Parts POS</p>
+          </div>
+          <div className="text-muted-foreground">Loading inventory and sales...</div>
+        </div>
       </div>
     )
   }
