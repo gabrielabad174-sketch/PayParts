@@ -4,6 +4,7 @@ import { useState } from "react"
 import { createClient } from "@/lib/supabase/client"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import {
   Table,
   TableBody,
@@ -30,6 +31,10 @@ export function SellParts({ parts, onSaleComplete }: SellPartsProps) {
   const [cart, setCart] = useState<CartItem[]>([])
   const [search, setSearch] = useState("")
   const [loading, setLoading] = useState(false)
+  const [amountPaid, setAmountPaid] = useState("")
+  const [paymentMethod, setPaymentMethod] = useState<"cash" | "card">("cash")
+  const [paymentError, setPaymentError] = useState<string | null>(null)
+  const [successMessage, setSuccessMessage] = useState<string | null>(null)
 
   const filteredParts = parts.filter(
     (p) =>
@@ -75,30 +80,51 @@ export function SellParts({ parts, onSaleComplete }: SellPartsProps) {
   }
 
   const total = cart.reduce((sum, item) => sum + item.part.price * item.quantity, 0)
+  const paidAmount = parseFloat(amountPaid) || 0
+  const change = Math.max(paidAmount - total, 0)
+  const isPaidEnough = paidAmount >= total && cart.length > 0
 
   const completeSale = async () => {
     if (cart.length === 0) return
+    if (paidAmount < total) {
+      setPaymentError("Amount paid must be equal to or greater than the total.")
+      return
+    }
+
     setLoading(true)
+    setPaymentError(null)
+    setSuccessMessage(null)
 
     const supabase = createClient()
 
-    for (const item of cart) {
-      await supabase.from("sales").insert({
-        part_id: item.part.id,
-        quantity: item.quantity,
-        unit_price: item.part.price,
-        total_price: item.part.price * item.quantity,
-      })
+    try {
+      for (const item of cart) {
+        await supabase.from("sales").insert({
+          part_id: item.part.id,
+          quantity: item.quantity,
+          unit_price: item.part.price,
+          total_price: item.part.price * item.quantity,
+        })
 
-      await supabase
-        .from("parts")
-        .update({ quantity: item.part.quantity - item.quantity })
-        .eq("id", item.part.id)
+        await supabase
+          .from("parts")
+          .update({ quantity: item.part.quantity - item.quantity })
+          .eq("id", item.part.id)
+      }
+
+      setCart([])
+      setAmountPaid("")
+      setPaymentMethod("cash")
+      setSuccessMessage(
+        `Sale complete! Received ₱${paidAmount.toFixed(2)} and returned ₱${change.toFixed(2)}.`,
+      )
+      onSaleComplete()
+    } catch (error) {
+      console.error("Sale error:", error)
+      setPaymentError("Unable to complete sale. Please try again.")
+    } finally {
+      setLoading(false)
     }
-
-    setCart([])
-    setLoading(false)
-    onSaleComplete()
   }
 
   return (
@@ -226,12 +252,78 @@ export function SellParts({ parts, onSaleComplete }: SellPartsProps) {
                     </div>
                   </div>
                 ))}
+
+                <div className="grid gap-4 mt-4">
+                  <div className="grid gap-2">
+                    <Label>Payment Method</Label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Button
+                        size="sm"
+                        variant={paymentMethod === "cash" ? "secondary" : "outline"}
+                        onClick={() => setPaymentMethod("cash")}
+                      >
+                        Cash
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant={paymentMethod === "card" ? "secondary" : "outline"}
+                        onClick={() => setPaymentMethod("card")}
+                      >
+                        Card
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div className="grid gap-2">
+                    <Label htmlFor="amount-paid">Amount Paid</Label>
+                    <Input
+                      id="amount-paid"
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={amountPaid}
+                      onChange={(e) => setAmountPaid(e.target.value)}
+                      placeholder={`Enter amount for ₱${total.toFixed(2)}`}
+                    />
+                  </div>
+
+                  <div className="rounded-lg border border-border bg-muted/5 p-4">
+                    <div className="flex items-center justify-between text-sm text-muted-foreground">
+                      <span>Total</span>
+                      <span className="font-semibold">₱{total.toFixed(2)}</span>
+                    </div>
+                    <div className="flex items-center justify-between text-sm text-muted-foreground mt-1">
+                      <span>{paymentMethod === "cash" ? "Change due" : "Charge"}</span>
+                      <span className="font-semibold">₱{change.toFixed(2)}</span>
+                    </div>
+                    <div className="flex items-center justify-between text-sm text-muted-foreground mt-1">
+                      <span>Payment method</span>
+                      <span className="font-semibold capitalize">{paymentMethod}</span>
+                    </div>
+                  </div>
+                </div>
+
+                {paymentError && (
+                  <div className="rounded-md border border-destructive/70 bg-destructive/10 p-3 text-sm text-destructive">
+                    {paymentError}
+                  </div>
+                )}
+                {successMessage && (
+                  <div className="rounded-md border border-primary/70 bg-primary/10 p-3 text-sm text-primary">
+                    {successMessage}
+                  </div>
+                )}
+
                 <div className="border-t pt-4 mt-2">
                   <div className="flex justify-between text-lg font-semibold mb-4">
                     <span>Total</span>
                     <span>₱{total.toFixed(2)}</span>
                   </div>
-                  <Button className="w-full" onClick={completeSale} disabled={loading}>
+                  <Button
+                    className="w-full"
+                    onClick={completeSale}
+                    disabled={loading || cart.length === 0 || paidAmount < total}
+                  >
                     {loading ? "Processing..." : "Complete Sale"}
                   </Button>
                 </div>

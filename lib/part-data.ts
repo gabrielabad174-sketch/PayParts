@@ -55,6 +55,6 @@ export function getPartImageUrl(part: Pick<Part, "name">) {
 export function attachPartImages(parts: Part[]) {
   return parts.map((part) => ({
     ...part,
-    image_url: getPartImageUrl(part),
+    image_url: part.image_url || getPartImageUrl(part),
   }))
 }
